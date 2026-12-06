@@ -14,8 +14,20 @@ import java.util.UUID;
  * Handles user authentication, registration, and session management.
  */
 public class AuthService {
+    private static final long SESSION_TTL_MS = 3600000L; // 1 hour
+
+    private static class SessionEntry {
+        final User user;
+        final long expiresAt;
+
+        SessionEntry(User user, long expiresAt) {
+            this.user = user;
+            this.expiresAt = expiresAt;
+        }
+    }
+
     private final DataStorage storage;
-    private final Map<String, User> activeSessions = new HashMap<>();
+    private final Map<String, SessionEntry> activeSessions = new HashMap<>();
 
     public AuthService(DataStorage storage) {
         this.storage = storage;
@@ -70,13 +82,49 @@ public class AuthService {
 
     public synchronized String createSession(User user) {
         String token = UUID.randomUUID().toString();
-        activeSessions.put(token, user);
+        activeSessions.put(token, new SessionEntry(user, System.currentTimeMillis() + SESSION_TTL_MS));
         return token;
+    }
+
+    public static String extractBearerToken(String authHeader) {
+        if (authHeader == null) return null;
+        String trimmed = authHeader.trim();
+        if (trimmed.length() > 7 && trimmed.substring(0, 7).equalsIgnoreCase("Bearer ")) {
+            String token = trimmed.substring(7).trim();
+            return token.isEmpty() ? null : token;
+        }
+        return null;
     }
 
     public synchronized User getSessionUser(String token) {
         if (token == null) return null;
-        return activeSessions.get(token);
+        SessionEntry entry = activeSessions.get(token);
+        if (entry == null) return null;
+        if (System.currentTimeMillis() > entry.expiresAt) {
+            activeSessions.remove(token);
+            return null;
+        }
+        return entry.user;
+    }
+
+    public synchronized User requireAuthenticatedUser(String authHeader) throws AuthenticationException {
+        String token = extractBearerToken(authHeader);
+        if (token == null) {
+            throw new AuthenticationException("Missing or invalid Authorization Bearer token.");
+        }
+        User user = getSessionUser(token);
+        if (user == null) {
+            throw new AuthenticationException("Invalid or expired session token.");
+        }
+        return user;
+    }
+
+    public synchronized User requireAdmin(String authHeader) throws AuthenticationException {
+        User user = requireAuthenticatedUser(authHeader);
+        if (!user.isAdmin()) {
+            throw new AuthenticationException("Admin privileges required.");
+        }
+        return user;
     }
 
     public synchronized void logout(String token) {

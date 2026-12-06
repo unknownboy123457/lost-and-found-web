@@ -1,5 +1,6 @@
 package com.lfis.server;
 
+import com.lfis.exception.AuthenticationException;
 import com.lfis.exception.LfisException;
 import com.lfis.model.*;
 import com.lfis.service.*;
@@ -50,10 +51,14 @@ public class ClientHandler extends Thread {
             String fullUrl = parts.length > 1 ? parts[1] : "/";
 
             int contentLength = 0;
+            String authHeader = null;
             String line;
             while ((line = in.readLine()) != null && !line.isEmpty()) {
-                if (line.toLowerCase().startsWith("content-length:")) {
+                String lower = line.toLowerCase();
+                if (lower.startsWith("content-length:")) {
                     contentLength = Integer.parseInt(line.substring(15).trim());
+                } else if (lower.startsWith("authorization:")) {
+                    authHeader = line.substring(14).trim();
                 }
             }
 
@@ -84,7 +89,7 @@ public class ClientHandler extends Thread {
             }
 
             if (path.startsWith("/api/")) {
-                handleApi(out, method, path, parseQuery(query), body);
+                handleApi(out, method, path, parseQuery(query), body, authHeader);
             } else {
                 serveStaticFile(out, path);
             }
@@ -94,7 +99,7 @@ public class ClientHandler extends Thread {
         }
     }
 
-    private void handleApi(OutputStream out, String method, String path, Map<String, String> query, String body) throws IOException {
+    private void handleApi(OutputStream out, String method, String path, Map<String, String> query, String body, String authHeader) throws IOException {
         try {
             Map<String, String> data = JsonHelper.parseFlatJson(body);
 
@@ -109,6 +114,13 @@ public class ClientHandler extends Thread {
                         data.get("username"), data.get("password"), data.get("mobile"));
                 String token = authService.createSession(u);
                 sendJson(out, 200, "{\"status\":\"success\",\"token\":\"" + token + "\",\"user\":" + JsonHelper.userToJson(u) + "}");
+                return;
+            }
+            if ("/api/auth/logout".equals(path) && "POST".equalsIgnoreCase(method)) {
+                authService.requireAuthenticatedUser(authHeader);
+                String token = AuthService.extractBearerToken(authHeader);
+                authService.logout(token);
+                sendJson(out, 200, "{\"status\":\"success\",\"msg\":\"Logged out successfully.\"}");
                 return;
             }
             if ("/api/items".equals(path) && "GET".equalsIgnoreCase(method)) {
@@ -138,7 +150,16 @@ public class ClientHandler extends Thread {
                 return;
             }
             if ("/api/items/delete".equals(path) && "POST".equalsIgnoreCase(method)) {
-                itemService.deleteItem(parseInt(data.get("id"), 0));
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
+                int itemId = parseInt(data.get("id"), 0);
+                Item target = itemService.getItemById(itemId);
+                boolean isOwner = (target.getFullname() != null && target.getFullname().equalsIgnoreCase(currentUser.getFullName()))
+                        || (target.getContact() != null && currentUser.getMobile() != null && !currentUser.getMobile().isEmpty()
+                        && target.getContact().equals(currentUser.getMobile()));
+                if (!currentUser.isAdmin() && !isOwner) {
+                    throw new AuthenticationException("You are not authorized to delete this item.");
+                }
+                itemService.deleteItem(itemId);
                 sendJson(out, 200, "{\"status\":\"success\"}");
                 return;
             }
@@ -150,6 +171,7 @@ public class ClientHandler extends Thread {
                 return;
             }
             if ("/api/categories".equals(path) && "POST".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
                 Category c = adminService.saveCategory(parseInt(data.get("id"), 0), data.get("name"),
                         data.get("description"), parseInt(data.get("status"), 1));
                 sendJson(out, 200, "{\"status\":\"success\",\"category\":" + JsonHelper.categoryToJson(c) + "}");
@@ -168,6 +190,7 @@ public class ClientHandler extends Thread {
                 return;
             }
             if ("/api/claims/status".equals(path) && "POST".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
                 Claim c = claimService.updateClaimStatus(parseInt(data.get("id"), 0), data.get("status"), data.get("admin_notes"));
                 sendJson(out, 200, "{\"status\":\"success\",\"claim\":" + JsonHelper.claimToJson(c) + "}");
                 return;
@@ -178,10 +201,12 @@ public class ClientHandler extends Thread {
                 return;
             }
             if ("/api/admin/stats".equals(path) && "GET".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
                 sendJson(out, 200, "{\"status\":\"success\",\"stats\":" + JsonHelper.statsToJson(adminService.getDashboardStats()) + "}");
                 return;
             }
             if ("/api/admin/users".equals(path) && "GET".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
                 ArrayList<String> jsonList = new ArrayList<>();
                 for (User u : adminService.getAllUsers()) jsonList.add(JsonHelper.userToJson(u));
                 sendJson(out, 200, "{\"status\":\"success\",\"users\":" + JsonHelper.listToJson(jsonList) + "}");
@@ -189,6 +214,8 @@ public class ClientHandler extends Thread {
             }
 
             sendJson(out, 404, "{\"status\":\"failed\",\"msg\":\"API endpoint not found\"}");
+        } catch (AuthenticationException authEx) {
+            sendJson(out, 401, "{\"status\":\"failed\",\"msg\":\"" + JsonHelper.escape(authEx.getMessage()) + "\"}");
         } catch (LfisException ex) {
             sendJson(out, 400, "{\"status\":\"failed\",\"msg\":\"" + JsonHelper.escape(ex.getMessage()) + "\"}");
         }
@@ -219,7 +246,7 @@ public class ClientHandler extends Thread {
                 + "Content-Length: " + body.length + "\r\n"
                 + "Access-Control-Allow-Origin: *\r\n"
                 + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-                + "Access-Control-Allow-Headers: Content-Type\r\n"
+                + "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
                 + "Cache-Control: no-store\r\n"
                 + "Connection: close\r\n\r\n";
         out.write(headers.getBytes("UTF-8"));
