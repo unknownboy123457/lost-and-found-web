@@ -103,6 +103,71 @@ public class JsonHelper {
         return sb.toString();
     }
 
+    public static String stringMapToJson(Map<String, String> map) {
+        StringBuilder sb = new StringBuilder("{");
+        int count = 0;
+        for (Map.Entry<String, String> e : map.entrySet()) {
+            if (count++ > 0) sb.append(",");
+            sb.append("\"").append(escape(e.getKey())).append("\":\"").append(escape(e.getValue())).append("\"");
+        }
+        sb.append("}");
+        return sb.toString();
+    }
+
+    public static String deliveryToJson(DeliverySchedule d) {
+        return "{\"id\":" + d.getId() + ",\"claim_id\":" + d.getClaimId() + ",\"item_id\":" + d.getItemId()
+                + ",\"user_id\":" + d.getUserId() + ",\"scheduled_date\":\"" + escape(d.getScheduledDate())
+                + "\",\"time_slot\":\"" + escape(d.getTimeSlot()) + "\",\"venue\":\"" + escape(d.getVenue())
+                + "\",\"status\":\"" + escape(d.getStatus()) + "\",\"notes\":\"" + escape(d.getNotes())
+                + "\",\"created_at\":\"" + escape(d.getCreatedAt()) + "\"}";
+    }
+
+    public static String notificationToJson(Notification n) {
+        return "{\"id\":" + n.getId() + ",\"user_id\":" + n.getUserId() + ",\"title\":\"" + escape(n.getTitle())
+                + "\",\"message\":\"" + escape(n.getMessage()) + "\",\"type\":\"" + escape(n.getType())
+                + "\",\"is_read\":" + n.isRead() + ",\"created_at\":\"" + escape(n.getCreatedAt()) + "\"}";
+    }
+
+    public static String auditLogToJson(AuditLog a) {
+        return "{\"id\":" + a.getId() + ",\"admin_id\":" + a.getAdminId() + ",\"action\":\"" + escape(a.getAction())
+                + "\",\"target_type\":\"" + escape(a.getTargetType()) + "\",\"target_id\":" + a.getTargetId()
+                + ",\"details\":\"" + escape(a.getDetails()) + "\",\"created_at\":\"" + escape(a.getCreatedAt()) + "\"}";
+    }
+
+    public static String cmsSectionToJson(CmsSection s) {
+        return "{\"id\":" + s.getId() + ",\"section_key\":\"" + escape(s.getSectionKey())
+                + "\",\"title\":\"" + escape(s.getTitle()) + "\",\"subtitle\":\"" + escape(s.getSubtitle())
+                + "\",\"content\":\"" + escape(s.getContent()) + "\",\"image_path\":\"" + escape(s.getImagePath())
+                + "\",\"extra_data\":\"" + escape(s.getExtraData()) + "\",\"is_active\":" + s.getIsActive()
+                + ",\"display_order\":" + s.getDisplayOrder() + "}";
+    }
+
+    public static String cmsPartnerToJson(CmsPartner p) {
+        return "{\"id\":" + p.getId() + ",\"name\":\"" + escape(p.getName())
+                + "\",\"logo_path\":\"" + escape(p.getLogoPath()) + "\",\"website_url\":\"" + escape(p.getWebsiteUrl())
+                + "\",\"display_order\":" + p.getDisplayOrder() + ",\"is_active\":" + p.getIsActive() + "}";
+    }
+
+    public static String cmsTestimonialToJson(CmsTestimonial t) {
+        return "{\"id\":" + t.getId() + ",\"author_name\":\"" + escape(t.getAuthorName())
+                + "\",\"author_role\":\"" + escape(t.getAuthorRole()) + "\",\"avatar_path\":\"" + escape(t.getAvatarPath())
+                + "\",\"rating\":" + t.getRating() + ",\"headline\":\"" + escape(t.getHeadline())
+                + "\",\"review_text\":\"" + escape(t.getReviewText()) + "\",\"display_order\":" + t.getDisplayOrder()
+                + ",\"is_active\":" + t.getIsActive() + "}";
+    }
+
+    public static String cmsFaqToJson(CmsFaq f) {
+        return "{\"id\":" + f.getId() + ",\"question\":\"" + escape(f.getQuestion())
+                + "\",\"answer\":\"" + escape(f.getAnswer()) + "\",\"category\":\"" + escape(f.getCategory())
+                + "\",\"display_order\":" + f.getDisplayOrder() + ",\"is_active\":" + f.getIsActive() + "}";
+    }
+
+    public static String cmsRevisionToJson(CmsRevision r) {
+        return "{\"id\":" + r.getId() + ",\"revision_name\":\"" + escape(r.getRevisionName())
+                + "\",\"snapshot_data\":\"" + escape(r.getSnapshotData()) + "\",\"created_by\":" + r.getCreatedBy()
+                + ",\"created_at\":\"" + escape(r.getCreatedAt()) + "\"}";
+    }
+
     public static String listToJson(List<String> jsonObjects) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < jsonObjects.size(); i++) {

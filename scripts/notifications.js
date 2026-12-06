@@ -19,26 +19,19 @@ const NotificationManager = {
 
   async getByUser(userId) {
     if (!userId) return [];
-    await window.db.init();
-    const all = await window.db.getAll('notifications');
-    const userNotifs = all.filter(n => Number(n.user_id) === Number(userId));
-    return userNotifs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const res = await window.JavaApi.getNotifications();
+    const list = (res.status === 'success' && Array.isArray(res.notifications)) ? res.notifications : [];
+    return list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   },
 
   async getUnreadCount(userId) {
     if (!userId) return 0;
     const list = await this.getByUser(userId);
-    return list.filter(n => Number(n.is_read) === 0).length;
+    return list.filter(n => !n.is_read && Number(n.is_read) === 0).length;
   },
 
   async markAsRead(id) {
-    await window.db.init();
-    const notif = await window.db.getById('notifications', id);
-    if (notif) {
-      notif.is_read = 1;
-      await window.db.put('notifications', notif);
-    }
-    return { status: 'success' };
+    return await window.JavaApi.markNotificationRead(id);
   },
 
   async markAllAsRead(userId) {

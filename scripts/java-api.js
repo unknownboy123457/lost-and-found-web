@@ -1,15 +1,48 @@
-// Minimal browser-to-Java API bridge
+// Browser-to-Java API bridge with automatic Bearer token attachment
 const JavaApi = {
+  TOKEN_KEY: 'lfis_auth_token',
+
+  getToken() {
+    return sessionStorage.getItem(this.TOKEN_KEY);
+  },
+
+  setToken(token) {
+    if (token) {
+      sessionStorage.setItem(this.TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(this.TOKEN_KEY);
+    }
+  },
+
   async request(path, method = 'GET', body = null) {
-    const opts = {
-      method,
-      headers: { 'Content-Type': 'application/json' }
-    };
+    const headers = { 'Content-Type': 'application/json' };
+    const token = this.getToken();
+    if (token) {
+      headers['Authorization'] = 'Bearer ' + token;
+    }
+
+    const opts = { method, headers };
     if (body !== null) {
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(path, opts);
-    return await res.json();
+
+    try {
+      const res = await fetch(path, opts);
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (e) {
+        data = { status: 'failed', msg: 'Invalid server response' };
+      }
+
+      if (res.status === 401) {
+        this.setToken(null);
+        sessionStorage.removeItem('lfis_user_session');
+      }
+      return data;
+    } catch (err) {
+      return { status: 'failed', msg: 'Java server unavailable: ' + err.message };
+    }
   },
 
   login(username, password) {
@@ -18,6 +51,10 @@ const JavaApi = {
 
   register(data) {
     return this.request('/api/auth/register', 'POST', data);
+  },
+
+  logout() {
+    return this.request('/api/auth/logout', 'POST', {});
   },
 
   getItems(params = {}) {
@@ -31,6 +68,14 @@ const JavaApi = {
 
   reportItem(data) {
     return this.request('/api/items', 'POST', data);
+  },
+
+  updateItemStatus(id, status) {
+    return this.request('/api/items/status', 'POST', { id, status });
+  },
+
+  deleteItem(id) {
+    return this.request('/api/items/delete', 'POST', { id });
   },
 
   getCategories(onlyActive = true) {
@@ -53,8 +98,32 @@ const JavaApi = {
     return this.request('/api/claims/status', 'POST', { id, status, admin_notes });
   },
 
+  getInquiries() {
+    return this.request('/api/inquiries');
+  },
+
   submitInquiry(data) {
     return this.request('/api/inquiries', 'POST', data);
+  },
+
+  sendOtp(mobile) {
+    return this.request('/api/otp/send', 'POST', { mobile });
+  },
+
+  verifyOtp(mobile, otp) {
+    return this.request('/api/otp/verify', 'POST', { mobile, otp });
+  },
+
+  getNotifications() {
+    return this.request('/api/notifications');
+  },
+
+  markNotificationRead(id) {
+    return this.request('/api/notifications/read', 'POST', { id });
+  },
+
+  getSystemInfo() {
+    return this.request('/api/system-info');
   },
 
   getAdminStats() {

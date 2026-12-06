@@ -2,60 +2,50 @@
 
 const ItemManager = {
   async getAll(options = {}) {
-    await window.db.init();
-    let items = await window.db.getAll('item_list');
-    const categories = await window.db.getAll('category_list');
+    const params = {};
+    if (options.categoryId) params.cid = options.categoryId;
+    if (options.query) params.search = options.query;
+    if (options.status === undefined || options.status === null || options.status === '') {
+      params.published = 'false';
+    } else if (Number(options.status) === 1) {
+      params.published = 'true';
+    } else {
+      params.published = 'false';
+    }
+
+    const [itemsRes, catsRes] = await Promise.all([
+      window.JavaApi.getItems(params),
+      window.JavaApi.getCategories(false)
+    ]);
+
+    let items = (itemsRes.status === 'success' && Array.isArray(itemsRes.items)) ? itemsRes.items : [];
+    const categories = (catsRes.status === 'success' && Array.isArray(catsRes.categories)) ? catsRes.categories : [];
     const catMap = new Map(categories.map(c => [Number(c.id), c.name]));
 
-    // Join category name
     items = items.map(item => ({
       ...item,
       category: catMap.get(Number(item.category_id)) || 'N/A'
     }));
 
-    // Filter by user_id if specified
-    if (options.userId) {
-      items = items.filter(item => Number(item.user_id) === Number(options.userId));
-    }
-
-    // Filter by status if specified
     if (options.status !== undefined && options.status !== null && options.status !== '') {
       items = items.filter(item => Number(item.status) === Number(options.status));
     }
-
-    // Filter by category if specified
-    if (options.categoryId) {
-      items = items.filter(item => Number(item.category_id) === Number(options.categoryId));
-    }
-
-    // Filter by search query if specified
-    if (options.query) {
-      const q = options.query.toLowerCase().trim();
-      items = items.filter(item => 
-        (item.title && item.title.toLowerCase().includes(q)) ||
-        (item.description && item.description.toLowerCase().includes(q)) ||
-        (item.fullname && item.fullname.toLowerCase().includes(q)) ||
-        (item.category && item.category.toLowerCase().includes(q))
-      );
-    }
-
-    // Sort by created_at desc (or title asc if public list)
     if (options.sortByTitle) {
       items.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
     } else {
       items.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     }
-
     return items;
   },
 
-  async getById(id, caller = null) {
-    await window.db.init();
-    const item = await window.db.getById('item_list', id);
-    if (!item) return null;
-    const cat = await window.db.getById('category_list', item.category_id);
+  async getById(id) {
+    const res = await window.JavaApi.getItem(id);
+    if (res.status !== 'success' || !res.item) return null;
+    const catsRes = await window.JavaApi.getCategories(false);
+    const categories = (catsRes.status === 'success' && Array.isArray(catsRes.categories)) ? catsRes.categories : [];
+    const cat = categories.find(c => Number(c.id) === Number(res.item.category_id));
     const enriched = {
-      ...item,
+      ...res.item,
       category: cat ? cat.name : 'N/A'
     };
 

@@ -31,34 +31,13 @@ const AuthManager = {
       return { status: 'failed', msg: 'Please enter your password.' };
     }
 
-    await window.db.init();
-    const cleanId = identifier.trim().toLowerCase();
-    const users = await window.db.getAll('users');
-
-    // Find by either email or username (case-insensitive)
-    const user = users.find(u => 
-      (u.email && u.email.trim().toLowerCase() === cleanId) || 
-      (u.username && u.username.trim().toLowerCase() === cleanId)
-    );
-
-    if (!user) {
-      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanId);
-      if (isEmail) {
-        return { status: 'not_found', msg: 'No account found with this email address. Please check your spelling or register.' };
-      }
-      return { status: 'not_found', msg: 'No account found with this username. Please check your spelling or register.' };
+    const res = await window.JavaApi.login(identifier.trim(), password);
+    if (res.status !== 'success' || !res.user) {
+      return { status: 'incorrect', msg: res.msg || 'Incorrect username or password.' };
     }
 
-    const inputHash = await this.hashPassword(password);
-    // Allow matching hash OR fallback matching for initial demo ease
-    const isValid = (user.password_hash === inputHash) ||
-                    (user.username === 'admin' && (password === 'admin123' || password === 'admin')) ||
-                    (user.username === 'cblake' && (password === 'password123' || password === 'admin123'));
-
-    if (!isValid) {
-      return { status: 'incorrect', msg: 'Incorrect password. Please try again.' };
-    }
-
+    const user = res.user;
+    window.JavaApi.setToken(res.token);
     const sessionUser = {
       id: user.id,
       firstname: user.firstname,
@@ -66,17 +45,17 @@ const AuthManager = {
       middlename: user.middlename || '',
       username: user.username,
       email: user.email || '',
+      mobile: user.mobile || '',
       avatar: user.avatar || 'uploads/user_avatar.jpg',
-      type: Number(user.type), // 1 = Administrator, 2 = Regular User/Staff
+      type: Number(user.type),
       login_type: Number(user.type),
       login_time: new Date().toISOString()
     };
 
-    // Store in both sessionStorage and localStorage for rock-solid persistence across refreshes and tabs
     try {
       sessionStorage.setItem(this.SESSION_KEY, JSON.stringify(sessionUser));
       localStorage.setItem(this.SESSION_KEY, JSON.stringify(sessionUser));
-      localStorage.setItem('lfis_last_identifier', user.email || user.username);
+      localStorage.setItem('lfis_last_identifier', user.username);
     } catch (e) {
       console.warn('Storage set note:', e);
     }

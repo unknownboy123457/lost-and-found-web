@@ -2,63 +2,22 @@
 
 const CategoryManager = {
   async getAll(onlyActive = false) {
-    try {
-      await window.db.init();
-      let categories = await window.db.getAll('category_list');
-      if (!Array.isArray(categories) || categories.length === 0) {
-        categories = (window.SEED_DATA && window.SEED_DATA.categories) ? window.SEED_DATA.categories : [];
-      }
-      if (onlyActive) {
-        categories = categories.filter(c => Number(c.status) === 1);
-      }
-      return categories.sort((a, b) => a.name.localeCompare(b.name));
-    } catch (e) {
-      console.warn('CategoryManager.getAll fallback to SEED:', e);
-      let categories = (window.SEED_DATA && window.SEED_DATA.categories) ? window.SEED_DATA.categories : [];
-      if (onlyActive) {
-        categories = categories.filter(c => Number(c.status) === 1);
-      }
-      return categories;
-    }
+    const res = await window.JavaApi.getCategories(onlyActive);
+    const categories = (res.status === 'success' && Array.isArray(res.categories)) ? res.categories : [];
+    return categories.sort((a, b) => a.name.localeCompare(b.name));
   },
 
   async getById(id) {
-    await window.db.init();
-    return await window.db.getById('category_list', id);
+    const list = await this.getAll(false);
+    return list.find(c => Number(c.id) === Number(id)) || null;
   },
 
   async save(data) {
-    await window.db.init();
-    const existing = await window.db.getAll('category_list');
-    
-    // Check duplicate name
-    const duplicate = existing.find(c => 
-      c.name.trim().toLowerCase() === data.name.trim().toLowerCase() && 
-      (!data.id || Number(c.id) !== Number(data.id))
-    );
-
-    if (duplicate) {
-      return { status: 'failed', msg: 'Category Name already exists.' };
+    const res = await window.JavaApi.saveCategory(data);
+    if (res.status === 'success' && res.category) {
+      return { status: 'success', sid: res.category.id, msg: 'Category successfully saved.' };
     }
-
-    const record = {
-      name: data.name.trim(),
-      description: data.description ? data.description.trim() : '',
-      status: Number(data.status),
-      updated_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
-    };
-
-    if (data.id && Number(data.id) > 0) {
-      record.id = Number(data.id);
-      const original = await window.db.getById('category_list', record.id);
-      record.created_at = original ? original.created_at : record.updated_at;
-      await window.db.put('category_list', record);
-      return { status: 'success', sid: record.id, msg: 'Category successfully updated.' };
-    } else {
-      record.created_at = new Date().toISOString().replace('T', ' ').substring(0, 19);
-      const newId = await window.db.add('category_list', record);
-      return { status: 'success', sid: newId, msg: 'New Category successfully saved.' };
-    }
+    return { status: 'failed', msg: res.msg || 'Failed to save category.' };
   },
 
   async delete(id) {

@@ -23,15 +23,29 @@ public class ClientHandler extends Thread {
     private final ItemService itemService;
     private final ClaimService claimService;
     private final AdminService adminService;
+    private final OtpService otpService;
+    private final DeliveryService deliveryService;
+    private final NotificationService notificationService;
+    private final SystemInfoService systemInfoService;
+    private final AuditLogService auditLogService;
+    private final CmsService cmsService;
 
     public ClientHandler(Socket socket, String webRoot, AuthService authService,
-                         ItemService itemService, ClaimService claimService, AdminService adminService) {
+                         ItemService itemService, ClaimService claimService, AdminService adminService,
+                         OtpService otpService, DeliveryService deliveryService, NotificationService notificationService,
+                         SystemInfoService systemInfoService, AuditLogService auditLogService, CmsService cmsService) {
         this.socket = socket;
         this.webRoot = webRoot;
         this.authService = authService;
         this.itemService = itemService;
         this.claimService = claimService;
         this.adminService = adminService;
+        this.otpService = otpService;
+        this.deliveryService = deliveryService;
+        this.notificationService = notificationService;
+        this.systemInfoService = systemInfoService;
+        this.auditLogService = auditLogService;
+        this.cmsService = cmsService;
     }
 
     @Override
@@ -178,8 +192,13 @@ public class ClientHandler extends Thread {
                 return;
             }
             if ("/api/claims".equals(path) && "GET".equalsIgnoreCase(method)) {
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
                 ArrayList<String> jsonList = new ArrayList<>();
-                for (Claim c : claimService.getAllClaims()) jsonList.add(JsonHelper.claimToJson(c));
+                for (Claim c : claimService.getAllClaims()) {
+                    if (currentUser.isAdmin() || c.getClaimantId() == currentUser.getId()) {
+                        jsonList.add(JsonHelper.claimToJson(c));
+                    }
+                }
                 sendJson(out, 200, "{\"status\":\"success\",\"claims\":" + JsonHelper.listToJson(jsonList) + "}");
                 return;
             }
@@ -198,6 +217,110 @@ public class ClientHandler extends Thread {
             if ("/api/inquiries".equals(path) && "POST".equalsIgnoreCase(method)) {
                 Inquiry inq = adminService.submitInquiry(data.get("fullname"), data.get("contact"), data.get("email"), data.get("message"));
                 sendJson(out, 200, "{\"status\":\"success\",\"inquiry\":" + JsonHelper.inquiryToJson(inq) + "}");
+                return;
+            }
+            if ("/api/inquiries".equals(path) && "GET".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (Inquiry inq : adminService.getAllInquiries()) jsonList.add(JsonHelper.inquiryToJson(inq));
+                sendJson(out, 200, "{\"status\":\"success\",\"inquiries\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/otp/send".equals(path) && "POST".equalsIgnoreCase(method)) {
+                otpService.generateOtp(data.get("mobile"));
+                sendJson(out, 200, "{\"status\":\"success\",\"msg\":\"OTP generated and sent.\"}");
+                return;
+            }
+            if ("/api/otp/verify".equals(path) && "POST".equalsIgnoreCase(method)) {
+                otpService.verifyOtp(data.get("mobile"), data.get("otp"));
+                sendJson(out, 200, "{\"status\":\"success\",\"msg\":\"OTP verified.\"}");
+                return;
+            }
+            if ("/api/deliveries".equals(path) && "GET".equalsIgnoreCase(method)) {
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (DeliverySchedule d : deliveryService.getSchedulesForUser(currentUser.getId(), currentUser.isAdmin())) {
+                    jsonList.add(JsonHelper.deliveryToJson(d));
+                }
+                sendJson(out, 200, "{\"status\":\"success\",\"deliveries\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/deliveries".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
+                DeliverySchedule d = deliveryService.createSchedule(parseInt(data.get("claim_id"), 0),
+                        parseInt(data.get("item_id"), 0), currentUser.getId(), data.get("scheduled_date"),
+                        data.get("time_slot"), data.get("venue"), data.get("notes"));
+                sendJson(out, 200, "{\"status\":\"success\",\"delivery\":" + JsonHelper.deliveryToJson(d) + "}");
+                return;
+            }
+            if ("/api/deliveries/status".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User admin = authService.requireAdmin(authHeader);
+                DeliverySchedule d = deliveryService.updateStatus(parseInt(data.get("id"), 0), data.get("status"));
+                auditLogService.log(admin.getId(), "UPDATE_DELIVERY_STATUS", "delivery", d.getId(), d.getStatus());
+                sendJson(out, 200, "{\"status\":\"success\",\"delivery\":" + JsonHelper.deliveryToJson(d) + "}");
+                return;
+            }
+            if ("/api/notifications".equals(path) && "GET".equalsIgnoreCase(method)) {
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (Notification n : notificationService.getForUser(currentUser.getId())) {
+                    jsonList.add(JsonHelper.notificationToJson(n));
+                }
+                sendJson(out, 200, "{\"status\":\"success\",\"notifications\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/notifications/read".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User currentUser = authService.requireAuthenticatedUser(authHeader);
+                Notification n = notificationService.markRead(parseInt(data.get("id"), 0), currentUser.getId(), currentUser.isAdmin());
+                sendJson(out, 200, "{\"status\":\"success\",\"notification\":" + JsonHelper.notificationToJson(n) + "}");
+                return;
+            }
+            if ("/api/system-info".equals(path) && "GET".equalsIgnoreCase(method)) {
+                sendJson(out, 200, "{\"status\":\"success\",\"system_info\":" + JsonHelper.stringMapToJson(systemInfoService.getAll()) + "}");
+                return;
+            }
+            if ("/api/system-info".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User admin = authService.requireAdmin(authHeader);
+                systemInfoService.update(data.get("meta_field"), data.get("meta_value"));
+                auditLogService.log(admin.getId(), "UPDATE_SYSTEM_INFO", "system_info", 0, data.get("meta_field"));
+                sendJson(out, 200, "{\"status\":\"success\"}");
+                return;
+            }
+            if ("/api/admin/audit-logs".equals(path) && "GET".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (AuditLog a : auditLogService.getAll()) jsonList.add(JsonHelper.auditLogToJson(a));
+                sendJson(out, 200, "{\"status\":\"success\",\"audit_logs\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/cms/sections".equals(path) && "GET".equalsIgnoreCase(method)) {
+                boolean all = "true".equalsIgnoreCase(query.get("all"));
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (CmsSection s : cmsService.getSections(all)) jsonList.add(JsonHelper.cmsSectionToJson(s));
+                sendJson(out, 200, "{\"status\":\"success\",\"sections\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/cms/sections".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User admin = authService.requireAdmin(authHeader);
+                CmsSection s = cmsService.saveSection(parseInt(data.get("id"), 0), data.get("section_key"),
+                        data.get("title"), data.get("subtitle"), data.get("content"), data.get("image_path"),
+                        data.get("extra_data"), parseInt(data.get("is_active"), 1), parseInt(data.get("display_order"), 0));
+                auditLogService.log(admin.getId(), "SAVE_CMS_SECTION", "cms_section", s.getId(), s.getSectionKey());
+                sendJson(out, 200, "{\"status\":\"success\",\"section\":" + JsonHelper.cmsSectionToJson(s) + "}");
+                return;
+            }
+            if ("/api/cms/revisions".equals(path) && "GET".equalsIgnoreCase(method)) {
+                authService.requireAdmin(authHeader);
+                ArrayList<String> jsonList = new ArrayList<>();
+                for (CmsRevision r : cmsService.getRevisions()) jsonList.add(JsonHelper.cmsRevisionToJson(r));
+                sendJson(out, 200, "{\"status\":\"success\",\"revisions\":" + JsonHelper.listToJson(jsonList) + "}");
+                return;
+            }
+            if ("/api/cms/revisions".equals(path) && "POST".equalsIgnoreCase(method)) {
+                User admin = authService.requireAdmin(authHeader);
+                CmsRevision r = cmsService.saveRevision(data.get("revision_name"), data.get("snapshot_data"), admin.getId());
+                auditLogService.log(admin.getId(), "SAVE_CMS_REVISION", "cms_revision", r.getId(), r.getRevisionName());
+                sendJson(out, 200, "{\"status\":\"success\",\"revision\":" + JsonHelper.cmsRevisionToJson(r) + "}");
                 return;
             }
             if ("/api/admin/stats".equals(path) && "GET".equalsIgnoreCase(method)) {

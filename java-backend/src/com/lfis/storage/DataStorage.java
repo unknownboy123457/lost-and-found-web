@@ -20,6 +20,16 @@ public class DataStorage {
     private final ArrayList<Item> items = new ArrayList<>();
     private final ArrayList<Claim> claims = new ArrayList<>();
     private final ArrayList<Inquiry> inquiries = new ArrayList<>();
+    private final ArrayList<OtpVerification> otps = new ArrayList<>();
+    private final ArrayList<DeliverySchedule> deliveries = new ArrayList<>();
+    private final ArrayList<Notification> notifications = new ArrayList<>();
+    private final ArrayList<SystemInfo> systemInfoList = new ArrayList<>();
+    private final ArrayList<AuditLog> auditLogs = new ArrayList<>();
+    private final ArrayList<CmsSection> cmsSections = new ArrayList<>();
+    private final ArrayList<CmsPartner> cmsPartners = new ArrayList<>();
+    private final ArrayList<CmsTestimonial> cmsTestimonials = new ArrayList<>();
+    private final ArrayList<CmsFaq> cmsFaqs = new ArrayList<>();
+    private final ArrayList<CmsRevision> cmsRevisions = new ArrayList<>();
 
     private DataStorage(String dataDir) {
         this.dataDir = dataDir;
@@ -82,6 +92,46 @@ public class DataStorage {
         loadFile("inquiries.dat", line -> {
             Inquiry inq = Inquiry.fromRecord(line);
             if (inq != null) inquiries.add(inq);
+        });
+        loadFile("otp.dat", line -> {
+            OtpVerification o = OtpVerification.fromRecord(line);
+            if (o != null) otps.add(o);
+        });
+        loadFile("deliveries.dat", line -> {
+            DeliverySchedule d = DeliverySchedule.fromRecord(line);
+            if (d != null) deliveries.add(d);
+        });
+        loadFile("notifications.dat", line -> {
+            Notification n = Notification.fromRecord(line);
+            if (n != null) notifications.add(n);
+        });
+        loadFile("system_info.dat", line -> {
+            SystemInfo s = SystemInfo.fromRecord(line);
+            if (s != null) systemInfoList.add(s);
+        });
+        loadFile("audit_logs.dat", line -> {
+            AuditLog a = AuditLog.fromRecord(line);
+            if (a != null) auditLogs.add(a);
+        });
+        loadFile("cms_sections.dat", line -> {
+            CmsSection cs = CmsSection.fromRecord(line);
+            if (cs != null) cmsSections.add(cs);
+        });
+        loadFile("cms_partners.dat", line -> {
+            CmsPartner cp = CmsPartner.fromRecord(line);
+            if (cp != null) cmsPartners.add(cp);
+        });
+        loadFile("cms_testimonials.dat", line -> {
+            CmsTestimonial ct = CmsTestimonial.fromRecord(line);
+            if (ct != null) cmsTestimonials.add(ct);
+        });
+        loadFile("cms_faqs.dat", line -> {
+            CmsFaq cf = CmsFaq.fromRecord(line);
+            if (cf != null) cmsFaqs.add(cf);
+        });
+        loadFile("cms_revisions.dat", line -> {
+            CmsRevision cr = CmsRevision.fromRecord(line);
+            if (cr != null) cmsRevisions.add(cr);
         });
     }
 
@@ -301,4 +351,68 @@ public class DataStorage {
         saveList("inquiries.dat", inquiries);
         return inq;
     }
+
+    private <T extends Persistable> T saveGeneric(String file, ArrayList<T> list, T entity) {
+        if (entity.getId() <= 0) {
+            entity.setId(nextId(list));
+            list.add(entity);
+        } else {
+            boolean replaced = false;
+            for (int i = 0; i < list.size(); i++) {
+                if (list.get(i).getId() == entity.getId()) {
+                    list.set(i, entity);
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) list.add(entity);
+        }
+        saveList(file, list);
+        return entity;
+    }
+
+    private <T extends Persistable> boolean deleteGeneric(String file, ArrayList<T> list, int id) {
+        Iterator<T> it = list.iterator();
+        while (it.hasNext()) {
+            if (it.next().getId() == id) {
+                it.remove();
+                saveList(file, list);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public synchronized ArrayList<OtpVerification> getOtps() { return new ArrayList<>(otps); }
+    public synchronized OtpVerification saveOtp(OtpVerification o) { return saveGeneric("otp.dat", otps, o); }
+
+    public synchronized ArrayList<DeliverySchedule> getDeliveries() { return new ArrayList<>(deliveries); }
+    public synchronized DeliverySchedule saveDelivery(DeliverySchedule d) { return saveGeneric("deliveries.dat", deliveries, d); }
+
+    public synchronized ArrayList<Notification> getNotifications() { return new ArrayList<>(notifications); }
+    public synchronized Notification saveNotification(Notification n) { return saveGeneric("notifications.dat", notifications, n); }
+
+    public synchronized ArrayList<SystemInfo> getSystemInfoList() { return new ArrayList<>(systemInfoList); }
+    public synchronized SystemInfo saveSystemInfo(SystemInfo s) { return saveGeneric("system_info.dat", systemInfoList, s); }
+
+    public synchronized ArrayList<AuditLog> getAuditLogs() { return new ArrayList<>(auditLogs); }
+    public synchronized AuditLog saveAuditLog(AuditLog a) { return saveGeneric("audit_logs.dat", auditLogs, a); }
+
+    public synchronized ArrayList<CmsSection> getCmsSections() { return new ArrayList<>(cmsSections); }
+    public synchronized CmsSection saveCmsSection(CmsSection s) { return saveGeneric("cms_sections.dat", cmsSections, s); }
+
+    public synchronized ArrayList<CmsPartner> getCmsPartners() { return new ArrayList<>(cmsPartners); }
+    public synchronized CmsPartner saveCmsPartner(CmsPartner p) { return saveGeneric("cms_partners.dat", cmsPartners, p); }
+    public synchronized boolean deleteCmsPartner(int id) { return deleteGeneric("cms_partners.dat", cmsPartners, id); }
+
+    public synchronized ArrayList<CmsTestimonial> getCmsTestimonials() { return new ArrayList<>(cmsTestimonials); }
+    public synchronized CmsTestimonial saveCmsTestimonial(CmsTestimonial t) { return saveGeneric("cms_testimonials.dat", cmsTestimonials, t); }
+    public synchronized boolean deleteCmsTestimonial(int id) { return deleteGeneric("cms_testimonials.dat", cmsTestimonials, id); }
+
+    public synchronized ArrayList<CmsFaq> getCmsFaqs() { return new ArrayList<>(cmsFaqs); }
+    public synchronized CmsFaq saveCmsFaq(CmsFaq f) { return saveGeneric("cms_faqs.dat", cmsFaqs, f); }
+    public synchronized boolean deleteCmsFaq(int id) { return deleteGeneric("cms_faqs.dat", cmsFaqs, id); }
+
+    public synchronized ArrayList<CmsRevision> getCmsRevisions() { return new ArrayList<>(cmsRevisions); }
+    public synchronized CmsRevision saveCmsRevision(CmsRevision r) { return saveGeneric("cms_revisions.dat", cmsRevisions, r); }
 }
