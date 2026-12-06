@@ -17,3 +17,8 @@ desktop.ini
 # Editor directories
 .vscode/
 .idea/
+
+# Core Java build & runtime data
+java-backend/out/
+java-backend/data/
+java-backend/sources.txt
